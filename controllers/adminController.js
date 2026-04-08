@@ -76,7 +76,7 @@ export const getAllApplications = async (req, res) => {
     }
 };
 
-import { sortApplications, allocateRoom } from '../utils/allocationLogic.js';
+import { sortApplications, allocateRoom, groupNearbyStudents } from '../utils/allocationLogic.js';
 
 // @desc    Run auto-allocation for all pending applications
 // @route   POST /api/admin/allocate-all
@@ -91,23 +91,41 @@ export const allocateAllRooms = async (req, res) => {
             return res.json({ message: 'No pending applications to allocate' });
         }
 
-        // 2. Sort them based on Priority (Year -> CGPA -> Distance)
-        const sortedApplications = sortApplications(pendingApplications);
+        // 2. Group them based on proximity (and same preference)
+        const applicationGroups = groupNearbyStudents(pendingApplications);
 
         let allocatedCount = 0;
         let pendingCount = 0;
 
-        // 3. Loop through and allocate
-        for (const app of sortedApplications) {
-            const allocatedRoomId = await allocateRoom(app);
+        // 3. Loop through groups and allocate
+        for (const group of applicationGroups) {
+            const allocatedRoomId = await allocateRoom(group);
 
             if (allocatedRoomId) {
-                app.status = 'Approved';
-                app.allocatedRoom = allocatedRoomId;
-                await app.save();
-                allocatedCount++;
+                // Update all applications in the group
+                for (const app of group) {
+                    app.status = 'Approved';
+                    app.allocatedRoom = allocatedRoomId;
+                    await app.save();
+                    allocatedCount++;
+                }
             } else {
-                pendingCount++; // Remains Pending
+                // If group allocation fails, try individual allocation within the group (optional)
+                // For now, follow the requirement: group students if possible, fallback to individual if not.
+                // Wait, if allocateRoom returned null for the group, it means no room fits the WHOLE group.
+                // We should then try each student individually.
+                
+                for (const app of group) {
+                    const individualRoomId = await allocateRoom(app);
+                    if (individualRoomId) {
+                        app.status = 'Approved';
+                        app.allocatedRoom = individualRoomId;
+                        await app.save();
+                        allocatedCount++;
+                    } else {
+                        pendingCount++;
+                    }
+                }
             }
         }
 

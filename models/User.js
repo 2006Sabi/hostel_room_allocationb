@@ -24,6 +24,9 @@ const userSchema = mongoose.Schema(
         year: {
             type: Number,
         },
+        city: {
+            type: String,
+        },
         CGPA: {
             type: Number,
         },
@@ -35,7 +38,11 @@ const userSchema = mongoose.Schema(
         },
         department: {
             type: String,
-        }
+        },
+        isFirstLogin: {
+            type: Boolean,
+            default: true,
+        },
     },
     {
         timestamps: true,
@@ -46,8 +53,12 @@ userSchema.methods.matchPassword = async function (enteredPassword) {
     return await bcrypt.compare(enteredPassword, this.password);
 };
 
-// Hash password before saving
+// Hash password and lowercase email before saving
 userSchema.pre('save', async function () {
+    if (this.isModified('email')) {
+        this.email = this.email.toLowerCase();
+    }
+
     if (!this.isModified('password')) {
         return;
     }

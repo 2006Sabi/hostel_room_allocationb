@@ -1,5 +1,7 @@
 import Application from '../models/Application.js';
+import User from '../models/User.js';
 import { allocateRoom, sortApplications } from '../utils/allocationLogic.js';
+import { getDistanceFromHostel } from '../utils/distanceService.js';
 
 // @desc    Apply for hostel
 // @route   POST /api/applications
@@ -13,13 +15,21 @@ export const applyForHostel = async (req, res) => {
             return res.status(400).json({ message: 'You have already applied' });
         }
 
-        const { block, type, sharing } = req.body;
+        const { block, type, sharing, city } = req.body;
+        
+        // Calculate distance automatically
+        const distance = await getDistanceFromHostel(city);
 
         const application = await Application.create({
             studentId,
             preferences: { block, type, sharing },
+            city,
+            distance,
             status: 'Pending',
         });
+
+        // Optionally update student's profile distance
+        await User.findByIdAndUpdate(studentId, { distance });
 
         res.status(201).json(application);
     } catch (error) {

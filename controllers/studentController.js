@@ -111,8 +111,9 @@ export const cancelApplication = async (req, res) => {
 export const getStudentNotifications = async (req, res) => {
     try {
         const user = req.user;
+        console.log(`DEBUG: user.email: ${user.email}, user.createdAt: ${user.createdAt}`);
+        
         let targetFilter = ['All'];
-
         if (user.year === 1) {
             targetFilter.push('1st Year');
         } else if (user.year === 2) {
@@ -122,7 +123,8 @@ export const getStudentNotifications = async (req, res) => {
         }
 
         const notifications = await Notification.find({
-            target: { $in: targetFilter }
+            target: { $in: targetFilter },
+            createdAt: { $gte: user.createdAt }
         }).sort({ createdAt: -1 });
 
         res.json(notifications);

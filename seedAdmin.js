@@ -11,17 +11,20 @@ const createAdmin = async () => {
 
         const adminExists = await User.findOne({ email: 'adminhostel@gmail.com' });
         if (adminExists) {
-            console.log('Admin already exists.');
+            console.log('Admin already exists. Updating password...');
+            adminExists.password = 'Password@123';
+            await adminExists.save();
+            console.log('✅ Admin password updated successfully!');
         } else {
             const admin = await User.create({
                 name: 'System Admin',
                 email: 'adminhostel@gmail.com',
-                password: 'password123',
+                password: 'Password@123',
                 role: 'warden'
             });
             console.log('✅ Default Admin created successfully:');
             console.log(`Email: ${admin.email}`);
-            console.log(`Password: password123`);
+            console.log(`Password: Password@123`);
         }
         process.exit(0);
     } catch (error) {

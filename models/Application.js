@@ -22,6 +22,12 @@ const applicationSchema = mongoose.Schema(
         allocatedRoom: {
             type: mongoose.Schema.Types.ObjectId,
             ref: 'Room',
+        },
+        city: {
+            type: String,
+        },
+        distance: {
+            type: Number,
         }
     },
     {

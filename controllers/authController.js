@@ -1,14 +1,19 @@
 import User from '../models/User.js';
 import generateToken from '../utils/generateToken.js';
+import { getDistanceFromCity } from '../utils/distanceService.js';
 
 // @desc    Register a new user
 // @route   POST /api/auth/register
 // @access  Public
 export const registerUser = async (req, res) => {
     try {
-        const { name, email, password, role, year, CGPA, distance, registerNumber, department } = req.body;
+        const { name, email, password, role, year, CGPA, city, registerNumber, department } = req.body;
+        const normalizedEmail = email.toLowerCase();
+        
+        // Calculate distance automatically
+        const distance = await getDistanceFromCity(city);
 
-        const userExists = await User.findOne({ email });
+        const userExists = await User.findOne({ email: normalizedEmail });
 
         if (userExists) {
             return res.status(400).json({ message: 'User already exists' });
@@ -16,11 +21,12 @@ export const registerUser = async (req, res) => {
 
         const user = await User.create({
             name,
-            email,
+            email: normalizedEmail,
             password,
             role,
             year,
             CGPA,
+            city,
             distance,
             registerNumber,
             department
@@ -32,6 +38,9 @@ export const registerUser = async (req, res) => {
                 name: user.name,
                 email: user.email,
                 role: user.role,
+                city: user.city,
+                distance: user.distance,
+                createdAt: user.createdAt,
                 token: generateToken(user._id),
             });
         } else {
@@ -48,10 +57,18 @@ export const registerUser = async (req, res) => {
 export const loginUser = async (req, res) => {
     try {
         const { email, password } = req.body;
+        const normalizedEmail = email.toLowerCase();
 
-        const user = await User.findOne({ email });
+        const user = await User.findOne({ email: normalizedEmail });
 
         if (user && (await user.matchPassword(password))) {
+            const isFirst = user.isFirstLogin;
+            
+            if (isFirst) {
+                user.isFirstLogin = false;
+                await user.save();
+            }
+
             res.json({
                 _id: user._id,
                 name: user.name,
@@ -59,9 +76,12 @@ export const loginUser = async (req, res) => {
                 role: user.role,
                 year: user.year,
                 CGPA: user.CGPA,
+                city: user.city,
                 distance: user.distance,
                 registerNumber: user.registerNumber,
                 department: user.department,
+                isFirstLogin: isFirst,
+                createdAt: user.createdAt,
                 token: generateToken(user._id),
             });
         } else {
@@ -86,9 +106,11 @@ export const getUserProfile = async (req, res) => {
                 role: user.role,
                 year: user.year,
                 CGPA: user.CGPA,
+                city: user.city,
                 distance: user.distance,
                 registerNumber: user.registerNumber,
-                department: user.department
+                department: user.department,
+                createdAt: user.createdAt
             });
         } else {
             res.status(404).json({ message: 'User not found' });
@@ -111,7 +133,14 @@ export const updateUserProfile = async (req, res) => {
             // Allow updating specific metrics safely converting strings to Numbers where expected
             if (req.body.year !== undefined) user.year = req.body.year === '' ? null : Number(req.body.year);
             if (req.body.CGPA !== undefined) user.CGPA = req.body.CGPA === '' ? null : Number(req.body.CGPA);
-            if (req.body.distance !== undefined) user.distance = req.body.distance === '' ? null : Number(req.body.distance);
+            
+            if (req.body.city !== undefined) {
+                user.city = req.body.city;
+                user.distance = await getDistanceFromCity(req.body.city);
+            } else if (req.body.distance !== undefined) {
+                user.distance = req.body.distance === '' ? null : Number(req.body.distance);
+            }
+            
             if (req.body.registerNumber !== undefined) user.registerNumber = req.body.registerNumber;
             if (req.body.department !== undefined) user.department = req.body.department;
 
@@ -128,6 +157,7 @@ export const updateUserProfile = async (req, res) => {
                 role: updatedUser.role,
                 year: updatedUser.year,
                 CGPA: updatedUser.CGPA,
+                city: updatedUser.city,
                 distance: updatedUser.distance,
                 registerNumber: updatedUser.registerNumber,
                 department: updatedUser.department,
@@ -136,6 +166,27 @@ export const updateUserProfile = async (req, res) => {
         } else {
             res.status(404).json({ message: 'User not found' });
         }
+    } catch (error) {
+        res.status(500).json({ message: error.message });
+    }
+};
+// @desc    Get distance from city
+// @route   GET /api/auth/distance
+// @access  Public
+export const getDistance = async (req, res) => {
+    try {
+        const { city } = req.query;
+        if (!city) {
+            return res.status(400).json({ message: 'City is required' });
+        }
+        
+        const distance = await getDistanceFromCity(city);
+        
+        if (distance === null) {
+            return res.status(404).json({ message: 'Invalid city name' });
+        }
+        
+        res.json({ distance });
     } catch (error) {
         res.status(500).json({ message: error.message });
     }
